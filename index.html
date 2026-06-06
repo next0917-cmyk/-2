@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="献立アプリ">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>一週間の献立</title>
+<style>
+  :root {
+    --primary: #2d7a4f;
+    --primary-light: #e8f5ee;
+    --surface: #ffffff;
+    --surface2: #f7f7f5;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a1a;
+    --text2: #666;
+    --text3: #999;
+    --radius: 12px;
+    --safe-top: env(safe-area-inset-top);
+    --safe-bottom: env(safe-area-inset-bottom);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --primary: #4caf78;
+      --primary-light: #1a3328;
+      --surface: #1c1c1e;
+      --surface2: #2c2c2e;
+      --border: rgba(255,255,255,0.12);
+      --text: #f0f0f0;
+      --text2: #aaa;
+      --text3: #666;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, 'Hiragino Sans', sans-serif; background: var(--surface2); color: var(--text); min-height: 100dvh; }
+
+  .topbar {
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    padding: calc(var(--safe-top) + 12px) 16px 12px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar h1 { font-size: 18px; font-weight: 600; }
+  .topbar p { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  .section { padding: 16px; }
+
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 0.5px solid var(--border);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+
+  .conditions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .cond-group label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 4px; }
+  .cond-group select {
+    width: 100%; font-size: 14px; padding: 8px 10px;
+    border-radius: 8px; border: 0.5px solid var(--border);
+    background: var(--surface2); color: var(--text);
+    appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23999' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 8px center;
+  }
+
+  .gen-btn {
+    width: 100%; padding: 14px; font-size: 16px; font-weight: 600;
+    background: var(--primary); color: #fff; border: none;
+    border-radius: var(--radius); cursor: pointer; letter-spacing: 0.02em;
+  }
+  .gen-btn:active { opacity: 0.8; transform: scale(0.99); }
+  .gen-btn:disabled { opacity: 0.5; }
+
+  .tabs { display: flex; background: var(--surface2); border-radius: 10px; padding: 3px; margin-bottom: 16px; }
+  .tab { flex: 1; padding: 8px; text-align: center; font-size: 13px; font-weight: 500; border-radius: 8px; cursor: pointer; color: var(--text2); }
+  .tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .day-list { display: flex; flex-direction: column; gap: 8px; }
+  .day-card {
+    background: var(--surface); border-radius: var(--radius);
+    border: 0.5px solid var(--border); padding: 12px 14px;
+  }
+  .day-title { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+  .meal-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .meal-row:last-child { margin-bottom: 0; }
+  .meal-type-label { font-size: 11px; color: var(--text3); min-width: 30px; }
+  .meal-link { font-size: 14px; color: var(--text); background: none; border: none; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
+  .meal-link:active { color: var(--primary); }
+
+  .recipe-sheet {
+    position: fixed; inset: 0; z-index: 200;
+    display: flex; flex-direction: column;
+    background: var(--surface2);
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+    padding-bottom: var(--safe-bottom);
+  }
+  .recipe-sheet.open { transform: translateY(0); }
+  .sheet-header {
+    background: var(--surface); border-bottom: 0.5px solid var(--border);
+    padding: calc(var(--safe-top) + 12px) 16px 12px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .sheet-back { background: none; border: none; color: var(--primary); font-size: 16px; cursor: pointer; padding: 4px; }
+  .sheet-title { font-size: 17px; font-weight: 600; flex: 1; }
+  .sheet-body { overflow-y: auto; padding: 16px; flex: 1; }
+
+  .recipe-meta { display: flex; gap: 16px; margin-bottom: 16px; }
+  .meta-pill { font-size: 12px; color: var(--text2); background: var(--surface); border: 0.5px solid var(--border); padding: 4px 12px; border-radius: 99px; }
+
+  .recipe-section { margin-bottom: 20px; }
+  .rs-title { font-size: 13px; font-weight: 600; color: var(--text2); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ingr-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ingr-tag { font-size: 13px; padding: 4px 12px; background: var(--primary-light); color: var(--primary); border-radius: 99px; }
+  .step-item { display: flex; gap: 12px; margin-bottom: 12px; }
+  .step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex-shrink: 0; margin-top: 1px; }
+  .step-text { font-size: 15px; line-height: 1.65; color: var(--text); flex: 1; }
+
+  .ingr-section { display: flex; flex-direction: column; gap: 16px; }
+  .ingr-cat-title { font-size: 13px; font-weight: 600; color: var(--text2); margin-bottom: 8px; }
+  .ingr-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ingr-item { font-size: 13px; padding: 5px 12px; background: var(--surface); border: 0.5px solid var(--border); border-radius: 99px; }
+
+  .copy-btn { width: 100%; padding: 12px; font-size: 14px; font-weight: 500; background: var(--surface); color: var(--primary); border: 1px solid var(--primary); border-radius: var(--radius); cursor: pointer; margin-bottom: 16px; }
+  .copy-btn:active { background: var(--primary-light); }
+
+  .empty-state { text-align: center; padding: 48px 24px; color: var(--text2); font-size: 15px; line-height: 1.7; }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+
+  .loading-overlay { text-align: center; padding: 32px; color: var(--text2); font-size: 15px; }
+  .spinner { display: inline-block; width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🍱 一週間の献立</h1>
+  <p>料理名をタップするとレシピを表示</p>
+</div>
+
+<div class="section">
+  <div class="conditions">
+    <div class="cond-group">
+      <label>人数</label>
+      <select id="people"><option value="2">2人</option><option value="3">3人</option><option value="4" selected>4人</option><option value="5">5人</option></select>
+    </div>
+    <div class="cond-group">
+      <label>食の好み</label>
+      <select id="pref"><option value="和食中心">和食中心</option><option value="洋食中心">洋食中心</option><option value="和洋折衷" selected>和洋折衷</option><option value="アジア料理も含む">アジア系も含む</option></select>
+    </div>
+    <div class="cond-group">
+      <label>調理時間</label>
+      <select id="time"><option value="短め（30分以内）">30分以内</option><option value="普通（45分以内）" selected>45分以内</option><option value="ゆっくり（1時間程度）">1時間程度</option></select>
+    </div>
+    <div class="cond-group">
+      <label>食事タイプ</label>
+      <select id="meals"><option value="夕食のみ" selected>夕食のみ</option><option value="朝食・夕食">朝食・夕食</option><option value="朝昼夕3食">朝昼夕3食</option></select>
+    </div>
+  </div>
+  <button class="gen-btn" id="genBtn" onclick="generate()">✨ 献立を生成する</button>
+</div>
+
+<div class="section" id="resultSection" style="display:none; padding-top:0;">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('menu')">📅 献立</div>
+    <div class="tab" onclick="switchTab('shop')">🛒 買い物リスト</div>
+  </div>
+  <div id="menuView" class="view active">
+    <div class="day-list" id="dayList"></div>
+  </div>
+  <div id="shopView" class="view">
+    <button class="copy-btn" onclick="copyList()">📋 買い物リストをコピー</button>
+    <div class="ingr-section" id="ingrSection"></div>
+  </div>
+</div>
+
+<div id="emptyState" class="section">
+  <div class="empty-state">
+    <div class="empty-icon">🍽️</div>
+    <p>条件を選んで<br>「献立を生成する」を<br>タップしてください</p>
+  </div>
+</div>
+
+<div id="loadingState" class="section" style="display:none;">
+  <div class="loading-overlay">
+    <div class="spinner"></div>
+    <div>献立を考えています…</div>
+  </div>
+</div>
+
+<!-- Recipe Sheet -->
+<div class="recipe-sheet" id="recipeSheet">
+  <div class="sheet-header">
+    <button class="sheet-back" onclick="closeRecipe()">‹ 戻る</button>
+    <div class="sheet-title" id="sheetTitle"></div>
+  </div>
+  <div class="sheet-body" id="sheetBody">
+    <div class="loading-overlay">
+      <div class="spinner"></div>
+      <div>レシピを取得中…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_URL = 'https://api.anthropic.com/v1/messages';
+let menuData = null;
+let recipeCache = {};
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['menu','shop'][i]===tab));
+  document.getElementById('menuView').classList.toggle('active', tab==='menu');
+  document.getElementById('shopView').classList.toggle('active', tab==='shop');
+}
+
+async function generate() {
+  const people = document.getElementById('people').value;
+  const pref = document.getElementById('pref').value;
+  const time = document.getElementById('time').value;
+  const meals = document.getElementById('meals').value;
+
+  document.getElementById('genBtn').disabled = true;
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('resultSection').style.display = 'none';
+  document.getElementById('loadingState').style.display = 'block';
+  recipeCache = {};
+
+  const prompt = `料理専門家として、以下の条件で一週間の献立と材料リストをJSONのみで返してください（説明文・コードブロック不要）。
+条件: 人数${people}人、好み:${pref}、調理時間:${time}、食事タイプ:${meals}
+{
+  "days":[{"day":"月曜日","meals":{"breakfast":null,"lunch":null,"dinner":"料理名"}},...7日分],
+  "ingredients":{"野菜・きのこ":["材料 量"],"肉・魚":["材料 量"],"乳製品・卵":["材料"],"穀物・麺・豆腐":["材料"],"調味料・その他":["材料"]}
+}
+夕食のみの場合、breakfast/lunchはnullにしてください。`;
+
+  try {
+    const res = await fetch(API_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model:'claude-sonnet-4-20250514', max_tokens:1500, messages:[{role:'user',content:prompt}]})
+    });
+    const data = await res.json();
+    const text = data.content.map(b=>b.text||'').join('');
+    menuData = JSON.parse(text.replace(/```json|```/g,'').trim());
+    renderMenu(menuData);
+    renderIngredients(menuData);
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('resultSection').style.display = 'block';
+  } catch(e) {
+    alert('生成に失敗しました。もう一度お試しください。');
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'block';
+  } finally {
+    document.getElementById('genBtn').disabled = false;
+  }
+}
+
+function renderMenu(data) {
+  const list = document.getElementById('dayList');
+  list.innerHTML = '';
+  data.days.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'day-card';
+    const types = [['breakfast','朝'],['lunch','昼'],['dinner','夕']];
+    let rows = '';
+    types.forEach(([key,label]) => {
+      const name = d.meals[key];
+      if (name) {
+        rows += `<div class="meal-row"><span class="meal-type-label">${label}</span><button class="meal-link" onclick="showRecipe('${name.replace(/'/g,"\\'")}','${d.day}')">${name}</button></div>`;
+      }
+    });
+    card.innerHTML = `<div class="day-title">${d.day}</div>${rows}`;
+    list.appendChild(card);
+  });
+}
+
+function renderIngredients(data) {
+  const el = document.getElementById('ingrSection');
+  el.innerHTML = '';
+  const icons = {'野菜・きのこ':'🥦','肉・魚':'🥩','乳製品・卵':'🥚','穀物・麺・豆腐':'🍚','調味料・その他':'🧂'};
+  Object.entries(data.ingredients).forEach(([cat,items]) => {
+    if (!items||!items.length) return;
+    const div = document.createElement('div');
+    div.innerHTML = `<div class="card" style="padding:12px 14px;"><div class="ingr-cat-title">${icons[cat]||'📦'} ${cat}</div><div class="ingr-tags">${items.map(i=>`<span class="ingr-item">${i}</span>`).join('')}</div></div>`;
+    el.appendChild(div);
+  });
+}
+
+async function showRecipe(name, day) {
+  const sheet = document.getElementById('recipeSheet');
+  document.getElementById('sheetTitle').textContent = name;
+  document.getElementById('sheetBody').innerHTML = '<div class="loading-overlay"><div class="spinner"></div><div>レシピを取得中…</div></div>';
+  sheet.classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  if (recipeCache[name]) {
+    renderRecipe(document.getElementById('sheetBody'), recipeCache[name]);
+    return;
+  }
+
+  const people = document.getElementById('people').value;
+  const prompt = `「${name}」の${people}人分のレシピをJSONのみで返してください（説明文・コードブロック不要）。
+{"servings":"${people}人分","time":"調理時間（例：30分）","ingredients":["材料1 量",...],"steps":["手順1","手順2",...]}`;
+
+  try {
+    const res = await fetch(API_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model:'claude-sonnet-4-20250514', max_tokens:800, messages:[{role:'user',content:prompt}]})
+    });
+    const data = await res.json();
+    const text = data.content.map(b=>b.text||'').join('');
+    const recipe = JSON.parse(text.replace(/```json|```/g,'').trim());
+    recipeCache[name] = recipe;
+    renderRecipe(document.getElementById('sheetBody'), recipe);
+  } catch(e) {
+    document.getElementById('sheetBody').innerHTML = '<div class="loading-overlay" style="color:#e55;">レシピの取得に失敗しました。</div>';
+  }
+}
+
+function renderRecipe(body, r) {
+  body.innerHTML = `
+    <div class="recipe-meta">
+      <span class="meta-pill">👥 ${r.servings}</span>
+      <span class="meta-pill">⏱ ${r.time}</span>
+    </div>
+    <div class="recipe-section">
+      <div class="rs-title">材料</div>
+      <div class="ingr-grid">${r.ingredients.map(i=>`<span class="ingr-tag">${i}</span>`).join('')}</div>
+    </div>
+    <div class="recipe-section">
+      <div class="rs-title">作り方</div>
+      ${r.steps.map((s,i)=>`<div class="step-item"><div class="step-num">${i+1}</div><div class="step-text">${s}</div></div>`).join('')}
+    </div>`;
+}
+
+function closeRecipe() {
+  document.getElementById('recipeSheet').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function copyList() {
+  if (!menuData) return;
+  let text = '【今週の買い物リスト】\n';
+  Object.entries(menuData.ingredients).forEach(([cat,items]) => {
+    if (items&&items.length) text += `\n■ ${cat}\n`+items.map(i=>`・${i}`).join('\n')+'\n';
+  });
+  if (navigator.share) {
+    navigator.share({ text });
+  } else {
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = '✅ コピーしました！';
+      setTimeout(() => { btn.textContent = '📋 買い物リストをコピー'; }, 2000);
+    });
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
